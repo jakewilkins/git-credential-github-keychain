@@ -117,14 +117,8 @@ fn text(out: &Output) -> String {
     format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr))
 }
 
-fn supported_platform() -> bool {
-    // The test server offers every published asset; Intel macOS and others have none.
-    !(cfg!(target_os = "macos") && cfg!(target_arch = "x86_64"))
-}
-
 #[test]
 fn update_installs_verified_release() {
-    if !supported_platform() { return; }
     let zip = fake_release_zip("9.9.9");
     let api = serve("v9.9.9", zip.clone(), format!("sha256:{}", sha256_hex(&zip)));
     let install = Install::new("ok");
@@ -150,7 +144,6 @@ fn update_installs_verified_release() {
 
 #[test]
 fn update_refuses_checksum_mismatch() {
-    if !supported_platform() { return; }
     let zip = fake_release_zip("9.9.9");
     let api = serve("v9.9.9", zip, format!("sha256:{}", "0".repeat(64)));
     let install = Install::new("bad-digest");
@@ -165,7 +158,6 @@ fn update_refuses_checksum_mismatch() {
 
 #[test]
 fn update_refuses_wrong_version_in_download() {
-    if !supported_platform() { return; }
     // The release says 9.9.9 but the binary inside reports something else.
     let zip = fake_release_zip("1.0.0");
     let api = serve("v9.9.9", zip.clone(), format!("sha256:{}", sha256_hex(&zip)));

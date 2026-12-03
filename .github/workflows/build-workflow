@@ -56,13 +56,37 @@ function is_macos {
 	fi
 }
 
+MACOS_UNIVERSAL_BINARY=target/universal-apple-darwin/release/git-credential-github-keychain
+
+# Build a universal (Apple Silicon + Intel) binary at $MACOS_UNIVERSAL_BINARY.
 function build_macos {
-	if is_macos; then
-		cargo build --release
-	else
+	if ! is_macos; then
 		echo "This command must be run on macOS"
 		return 1
 	fi
+
+	rustup target add aarch64-apple-darwin x86_64-apple-darwin || return 1
+	cargo build --release --target aarch64-apple-darwin || return 1
+	cargo build --release --target x86_64-apple-darwin || return 1
+
+	mkdir -p "$(dirname "$MACOS_UNIVERSAL_BINARY")"
+	lipo -create -output "$MACOS_UNIVERSAL_BINARY" \
+		target/aarch64-apple-darwin/release/git-credential-github-keychain \
+		target/x86_64-apple-darwin/release/git-credential-github-keychain || return 1
+	check_macos_architectures "$MACOS_UNIVERSAL_BINARY"
+}
+
+# Fail unless the binary contains both the arm64 and x86_64 slices.
+function check_macos_architectures {
+	local archs
+	archs=$(lipo -archs "$1") || return 1
+	echo "$1: $archs"
+	for arch in arm64 x86_64; do
+		if ! echo " $archs " | grep -q " $arch "; then
+			echo "$1 is missing the $arch slice"
+			return 1
+		fi
+	done
 }
 
 # Sets NOTARY_AUTH: CI secrets when present, otherwise the local keychain profile.
@@ -123,7 +147,8 @@ function create_macos_artifact {
 
 	[ -d macos-notarize ] && rm -rf macos-notarize
 	mkdir -p macos-notarize
-	cp target/release/git-credential-github-keychain macos-notarize || return 1
+	cp "$MACOS_UNIVERSAL_BINARY" macos-notarize || return 1
+	check_macos_architectures macos-notarize/git-credential-github-keychain || return 1
 	pushd macos-notarize
 
 	# Notary code from https://developer.apple.com/documentation/security/customizing-the-notarization-workflow
@@ -213,6 +238,9 @@ case $1 in
 	"macos")
 		build_macos || exit 1
 		create_macos_artifact || exit 1
+		;;
+	"build-macos-universal")
+		build_macos || exit 1
 		;;
 	"local-release")
 		create_release
