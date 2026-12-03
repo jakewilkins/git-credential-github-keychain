@@ -1,5 +1,5 @@
 
-use crate::{Credential, CredentialRequest};
+use crate::{util, Credential, CredentialRequest};
 use std::{error::Error};
 use keyring::Entry;
 
@@ -34,13 +34,27 @@ fn fetch_file_credential(request: &CredentialRequest) -> Option<Credential> {
     request.config.credential_for(client_id)
 }
 
+/// The stored credential for `request`, from the keychain or the config file.
+///
+/// When both hold one, the one that expires later wins: if a keychain write failed,
+/// `store_credential` fell back to the config file, so the keychain copy is stale and its
+/// refresh token has already been used.
 pub fn fetch_credential(request: &CredentialRequest) -> Option<Credential> {
-    let keychain_result = fetch_keychain_credential(&request);
-    if keychain_result.is_some() {
-        return keychain_result
-    }
+    newest(fetch_keychain_credential(request), fetch_file_credential(request))
+}
 
-    fetch_file_credential(&request)
+fn newest(keychain: Option<Credential>, file: Option<Credential>) -> Option<Credential> {
+    match (keychain, file) {
+        (Some(k), Some(f)) => {
+            if f.expires_after(&k) {
+                util::trace("store", "config file credential is newer than the keychain's, using it", Some("store"));
+                Some(f)
+            } else {
+                Some(k)
+            }
+        },
+        (k, f) => k.or(f),
+    }
 }
 
 fn store_keychain_credential(credential: &mut Credential, request: &CredentialRequest) -> Result<(), Box<dyn Error>> {
@@ -67,12 +81,13 @@ fn store_file_credential(credential: &mut Credential, request: &mut CredentialRe
 }
 
 pub fn store_credential(credential: &mut Credential, request: &mut CredentialRequest) -> Result<(), Box<dyn Error>> {
-    let keychain_result = store_keychain_credential(credential, request);
-    if keychain_result.is_ok() {
-        return keychain_result
+    match store_keychain_credential(credential, request) {
+        Ok(_) => Ok(()),
+        Err(e) => {
+            eprintln!("github-keychain: could not save to the keychain ({}), saving to the config file instead", e);
+            store_file_credential(credential, request)
+        }
     }
-
-    store_file_credential(credential, request)
 }
 
 fn delete_keychain_credential(request: &CredentialRequest) -> Result<(), Box<dyn Error>> {
@@ -101,4 +116,38 @@ pub fn delete_credential(request: &mut CredentialRequest) -> Result<(), Box<dyn 
     }
 
     delete_file_credential(request)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::newest;
+    use crate::Credential;
+
+    fn cred(token: &str, expiry: &str) -> Credential {
+        Credential { client_id: "id".into(), token: token.into(), expiry: expiry.into(), refresh_token: String::new() }
+    }
+
+    #[test]
+    fn newest_prefers_the_later_expiry() {
+        let stale = cred("stale", "2026-09-26T23:08:01+00:00");
+        let fresh = cred("fresh", "2026-11-19T00:37:26+00:00");
+        // keychain is the first argument, the config file the second
+        assert_eq!(newest(Some(stale.clone()), Some(fresh.clone())).unwrap().token, "fresh");
+        assert_eq!(newest(Some(fresh), Some(stale)).unwrap().token, "fresh");
+    }
+
+    #[test]
+    fn newest_prefers_the_keychain_on_a_tie_or_without_expiries() {
+        let t = "2026-11-19T00:37:26+00:00";
+        assert_eq!(newest(Some(cred("keychain", t)), Some(cred("file", t))).unwrap().token, "keychain");
+        assert_eq!(newest(Some(cred("keychain", "")), Some(cred("file", ""))).unwrap().token, "keychain");
+        assert_eq!(newest(Some(cred("keychain", t)), Some(cred("file", ""))).unwrap().token, "keychain");
+    }
+
+    #[test]
+    fn newest_uses_whichever_exists() {
+        assert_eq!(newest(None, Some(cred("file", ""))).unwrap().token, "file");
+        assert_eq!(newest(Some(cred("keychain", "")), None).unwrap().token, "keychain");
+        assert!(newest(None, None).is_none());
+    }
 }
