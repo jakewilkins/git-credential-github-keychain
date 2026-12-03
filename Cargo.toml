@@ -22,8 +22,9 @@ sha2 = "0.10"
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 
-[target.'cfg(target_arch = "arm")'.dependencies]
+# Vendored OpenSSL for the static musl Linux builds; macOS uses the system TLS instead.
+[target.'cfg(all(target_arch = "arm", target_os = "linux"))'.dependencies]
 openssl = { version = "0.10.41", features = ["vendored"] }
 
-[target.'cfg(target_arch = "x86_64")'.dependencies]
+[target.'cfg(all(target_arch = "x86_64", target_os = "linux"))'.dependencies]
 openssl = { version = "0.10.41", features = ["vendored"] }

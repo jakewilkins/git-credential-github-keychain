@@ -13,6 +13,13 @@ Primary goals are:
 ![git-credential-github-keychain](https://user-images.githubusercontent.com/19231792/137965800-bdecb59e-b6c3-4f66-a117-9689ceba5025.gif)
 
 
+### Installing
+
+Download the zip for your platform from the
+[releases page](https://github.com/jakewilkins/git-credential-github-keychain/releases/latest), unzip it, and put
+`git-credential-github-keychain` somewhere on your `PATH`. Builds are available for macOS (one universal binary for
+Apple Silicon and Intel, signed and notarized) and for Linux on x86_64, ARMv6 and ARMv7.
+
 ### Setup
 
 First, you'll need a GitHub App to use this tool. You can either use one provided by an Organization you want to access
@@ -90,11 +97,12 @@ This downloads the latest release for your platform and replaces the installed b
 - `--yes` installs without asking.
 - If the binary is in a directory you can't write to, re-run with `sudo`. Installs managed by Homebrew or Nix should be
   updated with those tools.
-- Release builds for macOS are Apple Silicon only, so Intel Macs need to build from source.
+- The macOS release is a universal binary that runs on both Apple Silicon and Intel Macs.
 
 Versions before `update` was added (0.4.0 and earlier) need to be replaced by hand once: download the zip for your
 platform from the [releases page](https://github.com/jakewilkins/git-credential-github-keychain/releases/latest),
 unzip it, and put the binary where the old one was. Run `git-credential-github-keychain doctor` to see which copy git uses.
+The same applies to Intel Macs running a build from source of 0.5.0 or earlier, which can't update themselves.
 
 ### Configuration
 

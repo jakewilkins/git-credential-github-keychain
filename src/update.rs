@@ -56,10 +56,9 @@ pub fn asset_suffix(target: &str) -> Result<&'static str, String> {
         Ok("armv7-linux")
     } else if linux && target.starts_with("arm-") {
         Ok("arm-linux")
-    } else if target == "aarch64-apple-darwin" {
+    } else if target == "aarch64-apple-darwin" || target == "x86_64-apple-darwin" {
+        // The macOS release is a universal binary.
         Ok("macos")
-    } else if target == "x86_64-apple-darwin" {
-        Err("releases only include an Apple Silicon macOS build, so Intel Macs can't update automatically; build from source instead".into())
     } else {
         Err(format!("there is no release build for {}", target))
     }
@@ -305,7 +304,7 @@ mod tests {
         assert_eq!(asset_suffix("armv7-unknown-linux-musleabihf"), Ok("armv7-linux"));
         assert_eq!(asset_suffix("arm-unknown-linux-musleabihf"), Ok("arm-linux"));
         assert_eq!(asset_suffix("aarch64-apple-darwin"), Ok("macos"));
-        assert!(asset_suffix("x86_64-apple-darwin").unwrap_err().contains("Intel"));
+        assert_eq!(asset_suffix("x86_64-apple-darwin"), Ok("macos"));
         assert!(asset_suffix("aarch64-unknown-linux-gnu").is_err());
         assert!(asset_suffix("x86_64-pc-windows-msvc").is_err());
     }

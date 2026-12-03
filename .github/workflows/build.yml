@@ -92,7 +92,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ runner.os }}-macos-1-cargo-${{ hashFiles('**/Cargo.lock') }}-${{ hashFiles('src/**.rs') }}
+          key: ${{ runner.os }}-macos-2-cargo-${{ hashFiles('**/Cargo.lock') }}-${{ hashFiles('src/**.rs') }}
       - name: Import Code-Signing Certificates
         if: env.HAS_SIGNING_SECRETS == 'true'
         uses: Apple-Actions/import-codesign-certs@v7
@@ -102,9 +102,11 @@ jobs:
           # The password used to import the PKCS12 file.
           p12-password: ${{ secrets.APPLE_DEVELOPER_CERTIFICATE_PASSWORD }}
       - uses: actions-rust-lang/setup-rust-toolchain@v2
-      - name: Build (unsigned)
+        with:
+          target: aarch64-apple-darwin,x86_64-apple-darwin
+      - name: Build universal binary (unsigned)
         if: env.HAS_SIGNING_SECRETS != 'true'
-        run: cargo build --release
+        run: .github/workflows/build-workflow build-macos-universal
       - name: Build release
         if: env.HAS_SIGNING_SECRETS == 'true'
         env:
@@ -112,6 +114,14 @@ jobs:
           AC_PASSWORD: ${{ secrets.AC_PASSWORD }}
           AC_USERNAME: ${{ secrets.AC_USERNAME }}
         run: .github/workflows/build-workflow macos
+      - name: Check the binary runs on Apple Silicon and Intel
+        run: |
+          binary=target/universal-apple-darwin/release/git-credential-github-keychain
+          file "$binary"
+          file "$binary" | grep -q 'executable x86_64'
+          file "$binary" | grep -q 'executable arm64'
+          "$binary" version
+          arch -x86_64 "$binary" version
       - name: Upload compiled artifact
         if: env.HAS_SIGNING_SECRETS == 'true'
         uses: actions/upload-artifact@v7
