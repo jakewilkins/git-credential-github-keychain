@@ -94,6 +94,17 @@ impl Credential {
         let now = Utc::now();
         now > exp
     }
+
+    /// Whether this credential expires strictly later than `other`. A missing or unparseable
+    /// expiry counts as earliest, so it never displaces a credential that has one.
+    fn expires_after(&self, other: &Credential) -> bool {
+        let parse = |c: &Credential| DateTime::parse_from_rfc3339(&c.expiry).ok();
+        match (parse(self), parse(other)) {
+            (Some(mine), Some(theirs)) => mine > theirs,
+            (Some(_), None) => true,
+            _ => false,
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize, Debug, Default, Clone)]
